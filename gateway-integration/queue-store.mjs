@@ -32,6 +32,11 @@ export function queueStore(db,{clock=Date.now,uuid=randomUUID,leaseMs=120000}={}
  return row?{...row,payload:JSON.parse(row.payload)}:null;
  }catch(e){try{db.exec('ROLLBACK')}catch{}throw e;}
  },
+ renew({id,project_id,lease}){
+ const now=clock();
+ // Bound each extension to one lease interval from now; never revive expired claims.
+ return stmt("UPDATE gateway_jobs_v1 SET expires=? WHERE id=? AND project_id=? AND lease=? AND state='running' AND expires>? AND expires<?").run(now+leaseMs,id,project_id,lease,now,now+leaseMs).changes===1;
+ },
  finish({id,project_id,lease,state,result,code}){
  if(!['succeeded','failed','uncertain'].includes(state))throw Error('invalid_state');
  const encoded=state==='succeeded'?JSON.stringify(result):null;
