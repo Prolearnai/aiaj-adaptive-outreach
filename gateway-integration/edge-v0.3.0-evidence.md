@@ -1,0 +1,13 @@
+# Gateway 0.3.0 deployment evidence
+- Source backup commit: bf8beb99461f08cde31d4fe3048f09a3cc7648c6 (previous edge version 4, application 0.2.2).
+- Candidate commit: c42337b39b5fe156fe95368d6e76d6cb37a1bb5f; activation guard commit: f599d4092718de8207de32e99b06934046aa8109.
+- Supabase edge function deployment version 5, application 0.3.0, source package digest ed0c7ce8d1dbb0a123548e9ea397288eeab54a38d993bee3c23a8d7fec713cb0. Source readback confirmed two shared dispatch callers.
+- Existing combined inference suite: Node 22.16.0, 7 passed, 0 failed, Git blob hashes matched all four original source/test files. Simulated provider transport.
+- Shared edge dispatch: 8 synthetic assertions passed (success and token limits, 429 cooldown/fallback, 403 suspension/fallback, lease contention, uncertain timeout no retry, substitution rejection, malformed output rejection, unconfirmed completion no retry).
+- Live post-deploy probes: gateway health HTTP 200 reported version 0.3.0 and inference_ready false; models unauthorized 401, MCP unauthorized 401, Railway router health 200.
+- Latest historical health sample query: 520/520 checks passed, 2026-11-27 19:51 UTC through 2026-11-29 03:45 UTC, not seven days and not inference.
+- Isolated authentication fixture generated in database and encrypted in Vault with five-minute credential expiry; authenticated HTTP tool call blocked before execution; fixture credential, project and Vault entry deleted and readback verified zero residuals. No secret printed or embedded in source. Authenticated MCP remains unverified.
+- Registered projects: 10; enabled: 0; execution journal empty. No live provider inference or integration.
+- Railway service and 500MB volume retained unchanged. No broker, outreach, grant or publishing actions.
+- Route activation requires secure hosting secret provisioning, independently verified free-only explicit provider route/no substitution, and authenticated tests. Do not set AIAJ_GATEWAY_ROUTER_NO_SUBSTITUTION_VERIFIED merely to bypass the gate.
+- Rollback: redeploy edge-v0.2.2-backup.ts as index.ts to existing edge function with verify_jwt=false (existing app-level bearer auth); retain all database data, no changes to Railway production.
