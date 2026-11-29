@@ -67,6 +67,7 @@ jobs:
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           SMTP_FROM: ${{ secrets.SMTP_USER }}
           AIAJ_HOURLY: ${{ vars.AIAJ_HOURLY || '15' }}
+          AIAJ_ALLOW_WEEKEND: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
           AIAJ_START_HOUR: ${{ inputs.start_hour || vars.AIAJ_START_HOUR || '8' }}
           AIAJ_STOP_HOUR: ${{ inputs.stop_hour || vars.AIAJ_STOP_HOUR || '12' }}
         run: python outreach_worker.py "$MODE"

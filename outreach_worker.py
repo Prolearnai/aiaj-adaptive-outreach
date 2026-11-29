@@ -322,7 +322,7 @@ def run():
     today = now().date()
     start = dt.datetime.combine(today, dt.time(0), TZ) + dt.timedelta(hours=START_HOUR)
     stop = dt.datetime.combine(today, dt.time(0), TZ) + dt.timedelta(hours=STOP_HOUR)
-    if now().weekday() >= 5:
+    if now().weekday() >= 5 and env("AIAJ_ALLOW_WEEKEND", "") != "1":
         log("weekend - nothing to do")
         return
     if now() >= stop:
