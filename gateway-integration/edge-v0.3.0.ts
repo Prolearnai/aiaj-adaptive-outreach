@@ -14,7 +14,7 @@ async function rpc(name:string,body:Record<string,unknown>){
 type Identity={project_id:string,profile:string,daily_request_limit:number};
 type Route={model:string,served_via:string,free_only:true};
 function routesFor(profile:string):Route[]{
- if(Deno.env.get("AIAJ_GATEWAY_INFERENCE_ENABLED")!=="true"||Deno.env.get("AIAJ_GATEWAY_ROUTE_POLICY_VERIFIED")!=="true"||!Deno.env.get("AIAJ_GATEWAY_ROUTER_KEY"))return [];
+ if(Deno.env.get("AIAJ_GATEWAY_INFERENCE_ENABLED")!=="true"||Deno.env.get("AIAJ_GATEWAY_ROUTE_POLICY_VERIFIED")!=="true"||Deno.env.get("AIAJ_GATEWAY_ROUTER_NO_SUBSTITUTION_VERIFIED")!=="true"||!Deno.env.get("AIAJ_GATEWAY_ROUTER_KEY"))return [];
  try{
   const all=JSON.parse(Deno.env.get("AIAJ_GATEWAY_APPROVED_ROUTES_JSON")||"{}");
   const raw=all[profile], routes=Array.isArray(raw)?raw:[raw];
@@ -145,7 +145,7 @@ async function jobStatus(id:string,p:Identity,digest:string){
 }
 async function runWorker(req:Request){
  if(!await workerAuthorized(req))return err(401,"invalid_credentials");
- if(!queueConfigured()||Deno.env.get("AIAJ_GATEWAY_INFERENCE_ENABLED")!=="true"||Deno.env.get("AIAJ_GATEWAY_ROUTE_POLICY_VERIFIED")!=="true"||!Deno.env.get("AIAJ_GATEWAY_ROUTER_KEY"))return err(503,"worker_not_configured");
+ if(!queueConfigured()||Deno.env.get("AIAJ_GATEWAY_INFERENCE_ENABLED")!=="true"||Deno.env.get("AIAJ_GATEWAY_ROUTE_POLICY_VERIFIED")!=="true"||Deno.env.get("AIAJ_GATEWAY_ROUTER_NO_SUBSTITUTION_VERIFIED")!=="true"||!Deno.env.get("AIAJ_GATEWAY_ROUTER_KEY"))return err(503,"worker_not_configured");
  let job:any;try{job=await rpc("claim",{p_lease_seconds:90});}catch{return err(503,"queue_unavailable");}
  if(job?.status==="empty")return j({status:"idle"});if(job?.status!=="leased")return err(503,"claim_failed");
  const id=job.execution_id;
