@@ -1,0 +1,39 @@
+name: Gateway isolated PostgreSQL regression
+on:
+  push:
+    branches: [aiaj-gateway-integration]
+    paths: ['gateway-integration/**', '.github/workflows/gateway-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable-fixture
+          POSTGRES_DB: gateway_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: disposable-fixture
+      PGDATABASE: gateway_fixture
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Run isolated fixture regressions
+        run: |
+          set -eu
+          cd gateway-integration
+          psql -X -v ON_ERROR_STOP=1 -f staging/queue-baseline-fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f staging/dispatch-fence-candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f staging-queue-recovery-v2.sql
+          psql -X -v ON_ERROR_STOP=1 -f staging/queue-recovery-regression.sql
+          psql -X -v ON_ERROR_STOP=1 -f staging/queue-privilege-regression.sql
