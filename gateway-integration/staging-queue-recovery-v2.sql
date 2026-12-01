@@ -1,6 +1,6 @@
 -- Staging clone only. Requires preceding dispatch_started migration.
 -- Stop all legacy workers before enabling claim_job_v2. Never downgrade while v2 workers run.
-CREATE FUNCTION aiaj_gateway.claim_job_v2(p_lease_seconds integer) RETURNS jsonb LANGUAGE plpgsql SET search_path TO '' AS $
+CREATE FUNCTION aiaj_gateway.claim_job_v2(p_lease_seconds integer) RETURNS jsonb LANGUAGE plpgsql SET search_path TO '' AS $claim$
 DECLARE e uuid; l uuid:=gen_random_uuid();
 BEGIN
  IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 1 AND 3600 THEN RAISE EXCEPTION 'invalid lease duration'; END IF;
@@ -12,7 +12,7 @@ BEGIN
  UPDATE aiaj_gateway.executions SET status='running' WHERE execution_id=e AND status='queued';
  IF NOT FOUND THEN RAISE EXCEPTION 'claim execution state conflict'; END IF;
  RETURN jsonb_build_object('status','leased','execution_id',e,'lease_id',l);
-END $;
+END $claim$;
 REVOKE ALL ON FUNCTION aiaj_gateway.claim_job_v2(integer) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION aiaj_gateway.claim_job_v2(integer) TO service_role;
 
