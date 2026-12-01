@@ -1,17 +1,18 @@
 -- Staging clone only. Requires preceding dispatch_started migration.
 -- Stop all legacy workers before enabling claim_job_v2. Never downgrade while v2 workers run.
-CREATE FUNCTION aiaj_gateway.claim_job_v2(p_lease_seconds integer)
-RETURNS jsonb LANGUAGE plpgsql SET search_path TO '' AS $$
-DECLARE v jsonb;
+CREATE FUNCTION aiaj_gateway.claim_job_v2(p_lease_seconds integer) RETURNS jsonb LANGUAGE plpgsql SET search_path TO '' AS $
+DECLARE e uuid; l uuid:=gen_random_uuid();
 BEGIN
- v:=aiaj_gateway.claim_job(p_lease_seconds);
- IF v->>'status'='leased' THEN
-  UPDATE aiaj_gateway.jobs SET dispatch_started=false
-  WHERE execution_id=(v->>'execution_id')::uuid AND lease_id=(v->>'lease_id')::uuid AND state='leased';
-  IF NOT FOUND THEN RAISE EXCEPTION 'claim fence lost'; END IF;
- END IF;
- RETURN v;
-END $$;
+ IF p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 1 AND 3600 THEN RAISE EXCEPTION 'invalid lease duration'; END IF;
+ SELECT j.execution_id INTO e FROM aiaj_gateway.jobs j JOIN aiaj_gateway.executions x USING(execution_id) JOIN aiaj_gateway.projects p ON p.project_id=x.project_id JOIN aiaj_gateway.project_credentials c ON c.credential_id=j.credential_id
+ WHERE j.payload_ciphertext IS NOT NULL AND j.state='queued' AND x.status='queued' AND j.available_at<=clock_timestamp() AND j.expires_at>clock_timestamp() AND p.enabled AND p.free_only AND p.profile=x.requested_model AND c.project_id=p.project_id AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp())
+ ORDER BY j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT 1;
+ IF e IS NULL THEN RETURN jsonb_build_object('status','empty'); END IF;
+ UPDATE aiaj_gateway.jobs SET dispatch_started=false,state='leased',lease_id=l,lease_until=clock_timestamp()+make_interval(secs=>p_lease_seconds) WHERE execution_id=e;
+ UPDATE aiaj_gateway.executions SET status='running' WHERE execution_id=e AND status='queued';
+ IF NOT FOUND THEN RAISE EXCEPTION 'claim execution state conflict'; END IF;
+ RETURN jsonb_build_object('status','leased','execution_id',e,'lease_id',l);
+END $;
 REVOKE ALL ON FUNCTION aiaj_gateway.claim_job_v2(integer) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION aiaj_gateway.claim_job_v2(integer) TO service_role;
 
