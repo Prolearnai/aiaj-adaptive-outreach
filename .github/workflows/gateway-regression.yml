@@ -38,3 +38,4 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f staging/queue-recovery-regression.sql
           psql -X -v ON_ERROR_STOP=1 -f staging/queue-privilege-regression.sql
           psql -X -v ON_ERROR_STOP=1 -f staging/queue-worker-role-regression.sql
+          psql -X -v ON_ERROR_STOP=1 -f staging/queue-missing-reference-regression.sql
