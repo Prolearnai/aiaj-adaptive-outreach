@@ -24,10 +24,10 @@ BEGIN
  FOR v IN SELECT j.execution_id,j.state,j.dispatch_started,
  (j.expires_at>clock_timestamp() AND p.enabled AND p.free_only AND p.profile=e.requested_model AND c.project_id=e.project_id AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>clock_timestamp()) AND j.payload_ciphertext IS NOT NULL) AS eligible
  FROM aiaj_gateway.jobs j JOIN aiaj_gateway.executions e USING(execution_id)
- JOIN aiaj_gateway.projects p ON p.project_id=e.project_id
- JOIN aiaj_gateway.project_credentials c ON c.credential_id=j.credential_id
+ LEFT JOIN aiaj_gateway.projects p ON p.project_id=e.project_id
+ LEFT JOIN aiaj_gateway.project_credentials c ON c.credential_id=j.credential_id
  WHERE (j.state='leased' AND j.lease_until<=clock_timestamp()) OR
- (j.state='queued' AND (j.expires_at<=clock_timestamp() OR j.payload_ciphertext IS NULL OR NOT p.enabled OR NOT p.free_only OR p.profile<>e.requested_model OR c.project_id<>e.project_id OR c.revoked_at IS NOT NULL OR (c.expires_at IS NOT NULL AND c.expires_at<=clock_timestamp())))
+ (j.state='queued' AND (j.expires_at<=clock_timestamp() OR j.payload_ciphertext IS NULL OR p.project_id IS NULL OR c.credential_id IS NULL OR NOT p.enabled OR NOT p.free_only OR p.profile<>e.requested_model OR c.project_id<>e.project_id OR c.revoked_at IS NOT NULL OR (c.expires_at IS NOT NULL AND c.expires_at<=clock_timestamp())))
  ORDER BY j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT p_limit LOOP
  IF v.state='leased' AND v.dispatch_started IS FALSE AND v.eligible THEN
   UPDATE aiaj_gateway.executions SET status='queued',error_code=NULL,finished_at=NULL WHERE execution_id=v.execution_id AND status='running';
