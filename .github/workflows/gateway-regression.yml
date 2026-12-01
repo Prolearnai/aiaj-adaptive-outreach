@@ -3,6 +3,9 @@ on:
   push:
     branches: [aiaj-gateway-integration]
     paths: ['gateway-integration/**', '.github/workflows/gateway-regression.yml']
+  pull_request:
+    branches: [aiaj-gateway-integration]
+    paths: ['gateway-integration/**', '.github/workflows/gateway-regression.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +31,8 @@ jobs:
       PGDATABASE: gateway_fixture
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Run isolated fixture regressions
         run: |
           set -eu
