@@ -50,6 +50,7 @@ IMAP_PORT = int(env("IMAP_PORT", "993"))
 HOURLY = int(env("AIAJ_HOURLY", "15"))
 START_HOUR = float(env("AIAJ_START_HOUR", "8"))
 STOP_HOUR = float(env("AIAJ_STOP_HOUR", "12"))
+RUN_BUDGET_MIN = int(env("AIAJ_RUN_BUDGET_MIN", "315"))   # keep under the workflow's timeout-minutes (330)
 MIN_GAP = float(env("AIAJ_MIN_GAP", "6"))             # seconds between any two sends, at least
 TIME_SCALE = float(env("AIAJ_TIME_SCALE", "1"))       # tests only: 0.001 runs a morning in seconds
 SAVE_SENT = env("AIAJ_SAVE_SENT", "true").lower() == "true"
@@ -112,8 +113,14 @@ def stop_everything(reason):
 # ---------------------------------------------------------------- SMTP
 
 class Sender:
+    # Namecheap's mail server drops a connection that sits idle for about 5 minutes. The next command then
+    # gets "421 4.4.2 ... Error: timeout exceeded", which smtplib reports as a refused sender. Sends are
+    # minutes apart, so reconnect before reusing a connection that has been idle this long.
+    IDLE_LIMIT = 240   # real seconds
+
     def __init__(self):
         self.s = None
+        self.last = 0.0
 
     def connect(self):
         self.close()
@@ -125,6 +132,7 @@ class Sender:
                 self.s.starttls(context=ssl.create_default_context())
         if SMTP_USER:
             self.s.login(SMTP_USER, SMTP_PASSWORD)
+        self.last = time.monotonic()
 
     def close(self):
         if self.s:
@@ -137,14 +145,22 @@ class Sender:
     def send(self, msg):
         for attempt in range(2):
             try:
+                if self.s and time.monotonic() - self.last > self.IDLE_LIMIT:
+                    self.close()
                 if not self.s:
                     self.connect()
                 self.s.send_message(msg)
+                self.last = time.monotonic()
                 return
             except (smtplib.SMTPServerDisconnected, ConnectionError, TimeoutError, ssl.SSLError) as e:
                 self.s = None
                 if attempt:
                     raise smtplib.SMTPResponseException(451, f"connection lost: {e}".encode())
+            except smtplib.SMTPResponseException as e:
+                # 421 = the server closed this connection (idle timeout, restart). Reconnect and retry once.
+                if e.smtp_code != 421 or attempt:
+                    raise
+                self.close()
 
 
 def build(item, from_addr, from_name):
@@ -179,6 +195,8 @@ def classify(e):
         return ("permanent" if code >= 500 else "temporary"), code, text
     if isinstance(e, smtplib.SMTPSenderRefused):
         text = e.smtp_error.decode("utf-8", "replace") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
+        if e.smtp_code < 500:   # 4xx is temporary by definition; it must never switch outreach off
+            return "temporary", e.smtp_code, text
         return "account", e.smtp_code, text
     if isinstance(e, smtplib.SMTPResponseException):
         text = e.smtp_error.decode("utf-8", "replace") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
@@ -328,6 +346,15 @@ def run():
     if now() >= stop:
         log("past the stop time - nothing to do")
         return
+    # Stay inside the workflow's timeout-minutes, so GitHub never kills a run in the middle of sending.
+    # A run that starts very early sends until its own deadline; a later run picks up the rest.
+    deadline = now() + dt.timedelta(minutes=RUN_BUDGET_MIN)
+    if stop > deadline:
+        if deadline - max(start, now()) < dt.timedelta(hours=1):
+            log(f"too early to wait for {start:%H:%M} Pacific within this run's limit - a later run will send")
+            return
+        stop = deadline
+        log(f"this run will stop at {stop:%H:%M} Pacific (its {RUN_BUDGET_MIN}-minute limit); a later run sends after that")
     if now() < start:
         wait = (start - now()).total_seconds()
         log(f"waiting {int(wait // 60)} min until {start:%H:%M} Pacific")
