@@ -1,14 +1,14 @@
 name: AIAJ outreach sender
 
-# Weekdays: starts 14:50 UTC (6:50 AM PST / 7:50 AM PDT). The worker waits until 8:00 AM Pacific,
-# sends ~15/hour at irregular times until noon Pacific, then exits. GitHub may start scheduled runs late.
+# The worker sends ~15/hour at irregular times from 8:00 AM to noon Pacific on weekdays, then exits.
+# GitHub has been starting this repo's scheduled runs anywhere from 1 to 26 hours late (Nov 18 - Dec 8, 2026),
+# so most landed after noon and did nothing. An hourly schedule makes sure some run lands in the window,
+# however late GitHub is that day. Runs outside the window exit in seconds (public repo: no minute cost).
+# A run that starts while another is going waits its turn; leads are reserved in the sheet, so nobody gets
+# two emails. The fastest way to recover a missed morning is still Run workflow with start_hour/stop_hour.
 on:
   schedule:
-    - cron: "50 14 * * 1-5"
-    # Backups: GitHub sometimes skips a scheduled run. A backup that starts while another run is going
-    # waits its turn and exits at noon; leads are reserved in the sheet, so nobody gets two emails.
-    - cron: "17 16 * * 1-5"
-    - cron: "43 17 * * 1-5"
+    - cron: "17 * * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
